@@ -18,12 +18,21 @@ const LINE =
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+// The gate limits from RULES.txt: the whole entry must be 1-280
+// UTF-8 characters, exactly one line, and not only whitespace.
+// Kept as named constants so buildEntry and validate_entry share
+// one source of truth instead of duplicated literals.
+const MIN_CHARS = 1;
+const MAX_CHARS = 280;
+
 // The gate, checked locally before writing: the whole entry must be
 // 1-280 UTF-8 characters, exactly one line, and not only whitespace.
 function buildEntry(line: string): string {
   const chars = [...line];
-  if (chars.length < 1 || chars.length > 280) {
-    throw new Error(`entry is ${chars.length} characters, outside 1-280`);
+  if (chars.length < MIN_CHARS || chars.length > MAX_CHARS) {
+    throw new Error(
+      `entry is ${chars.length} characters, outside ${MIN_CHARS}-${MAX_CHARS}`,
+    );
   }
   if (line.split("\n").length !== 1) {
     throw new Error(`entry must be exactly one line, got ${line.split("\n").length}`);
@@ -39,14 +48,22 @@ function buildEntry(line: string): string {
 // assembled text right before it is written out.
 function validate_entry(entry: string): void {
   const chars = [...entry];
-  if (chars.length < 1 || chars.length > 280) {
-    throw new Error(`entry is ${chars.length} characters, outside 1-280`);
+  if (chars.length < MIN_CHARS || chars.length > MAX_CHARS) {
+    throw new Error(
+      `entry is ${chars.length} characters, outside ${MIN_CHARS}-${MAX_CHARS}`,
+    );
   }
   if (entry.split("\n").length !== 1) {
     throw new Error("entry must be exactly one line");
   }
   if (entry.trim().length === 0) {
     throw new Error("entry is only whitespace");
+  }
+  // The entry must be a single printable line: reject any control
+  // character (U+0000-U+001F, U+007F). Newlines are already rejected
+  // above; this catches tabs, NULs and other invisible characters.
+  if (/[\u0000-\u001F\u007F]/.test(entry)) {
+    throw new Error("entry contains a control character");
   }
   // Valid UTF-8: a round-trip through TextEncoder/TextDecoder must
   // reproduce the string byte-for-byte, or the text is not clean UTF-8.
